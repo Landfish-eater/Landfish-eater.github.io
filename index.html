@@ -106,7 +106,7 @@ button#startBtn:focus-visible { outline: 3px solid var(--bone); outline-offset: 
     <div class="mini"><span>Tormijooks</span><div class="bar thin"><i id="cdCharge"></i></div></div>
     <div class="mini"><span>Laser</span><div class="bar thin"><i id="enBeam"></i></div></div>
   </div>
-  <div class="panel center" id="kaijuPanel">
+  <div class="panel center" id="kaijuPanel" style="display: none;">
     <div class="label" style="color: var(--atomic);">Titaan-koletis</div>
     <div class="bar"><i id="kaijuBar"></i></div>
     <div class="small" id="kaijuStatus">Hävitab linna</div>
@@ -402,7 +402,7 @@ function damageBuilding(b, dmg, hx, hy, hz) {
 }
 function destroyBuilding(b) {
   if (b.state !== 0) return;
-  b.state = 1; b.t = 0; b.hp = 0; destroyed++; scarePeople(b.x, b.z, 55);
+  b.state = 1; b.t = 0; b.hp = 0; destroyed++; hp = Math.min(100, hp + 2); scarePeople(b.x, b.z, 55);
   const dist = Math.hypot(b.x - gx, b.z - gz), near = clamp(1 - dist / 170, 0, 1);
   shake = Math.min(1.6, shake + near * (0.35 + b.h / 90));
   boom(0.25 + near * 0.55, 60 + b.h, 0.5 + b.h / 80);
@@ -630,8 +630,8 @@ scene.add(kBeamCore); scene.add(kBeamGlow);
 
 const kaiju = {
   alive: true,
-  hp: 100,
-  max: 100,
+  hp: 150,
+  max: 150,
   x: 110,
   z: -110,
   yaw: 0,
@@ -653,7 +653,8 @@ const kaiju = {
   wanderZ: 0,
   wanderT: 0,
   respawnT: 0,
-  hitFlash: 0
+  hitFlash: 0,
+  aggroT: 0
 };
 
 function spawnKaiju() {
@@ -661,8 +662,8 @@ function spawnKaiju() {
   kaiju.x = clamp(gx + Math.cos(a) * r, -LIM + 15, LIM - 15);
   kaiju.z = clamp(gz + Math.sin(a) * r, -LIM + 15, LIM - 15);
   kaiju.yaw = Math.atan2(-kaiju.x, -kaiju.z);
-  kaiju.hp = 100;
-  kaiju.max = 100;
+  kaiju.hp = 150;
+  kaiju.max = 150;
   kaiju.alive = true;
   kaiju.energy = 100;
   kaiju.beamLock = false;
@@ -676,6 +677,7 @@ function spawnKaiju() {
   kaiju.act = null;
   kaiju.wanderT = 0;
   kaiju.hitFlash = 0;
+  kaiju.aggroT = 0;
   kaijuGroup.visible = true;
   kBeamCore.visible = kBeamGlow.visible = false;
 }
@@ -684,15 +686,17 @@ function hurtKaiju(dmg) {
   if (!kaiju.alive) return;
   kaiju.hp -= dmg;
   kaiju.hitFlash = 0.14;
+  // Any damage from the player immediately draws the Kaiju into combat, even at long range.
+  kaiju.aggroT = 14;
   if (kaiju.hp <= 0) {
     kaiju.hp = 0;
     kaiju.alive = false;
     kaiju.beamOn = false;
     kBeamCore.visible = kBeamGlow.visible = false;
     kaijuGroup.visible = false;
-    kaiju.respawnT = 22;
+    kaiju.respawnT = 300;
     kills += 5;
-    hp = Math.min(100, hp + 25);
+    hp = Math.min(100, hp + 50);
     explosionFx(kaiju.x, 8, kaiju.z, 14);
     explosionFx(kaiju.x + 4, 14, kaiju.z - 4, 10);
     addRing(kaiju.x, kaiju.z, 45, 1.1, 0x38c7ff);
@@ -778,7 +782,7 @@ function kaijuDoPunch() {
   for (const e of enemies) {
     if (e.alive && e.kind !== 'heli' && Math.hypot(e.g.position.x - hx, e.g.position.z - hz) < 10) hurtEnemy(e, 45);
   }
-  if (Math.hypot(gx - hx, gz - hz) < 10.5) hurtGiant(12);
+  if (Math.hypot(gx - hx, gz - hz) < 10.5) hurtGiant(12 * 0.375);
   spawnDebris(hx, 6, hz, 5, 14, 1);
   attackPeople(hx, hz, 9.5);
   scarePeople(hx, hz, 35);
@@ -797,7 +801,7 @@ function kaijuDoStomp() {
   for (const e of enemies) {
     if (e.alive && e.kind !== 'heli' && Math.hypot(e.g.position.x - cx, e.g.position.z - cz) < 16) hurtEnemy(e, 60);
   }
-  if (Math.hypot(gx - cx, gz - cz) < 16.5) hurtGiant(15);
+  if (Math.hypot(gx - cx, gz - cz) < 16.5) hurtGiant(15 * 0.375);
   addRing(cx, cz, 15, 0.5, 0x38c7ff);
   attackPeople(cx, cz, 17);
   scarePeople(cx, cz, 40);
@@ -814,7 +818,7 @@ function kaijuDoWave() {
   for (const e of enemies) {
     if (e.alive && Math.hypot(e.g.position.x - kaiju.x, e.g.position.z - kaiju.z) < 60) hurtEnemy(e, 38);
   }
-  if (Math.hypot(gx - kaiju.x, gz - kaiju.z) < 56) hurtGiant(14);
+  if (Math.hypot(gx - kaiju.x, gz - kaiju.z) < 56) hurtGiant(14 * 0.375);
   addRing(kaiju.x, kaiju.z, 60, 1.25, 0x38c7ff);
   attackPeople(kaiju.x, kaiju.z, 60);
   scarePeople(kaiju.x, kaiju.z, 90);
@@ -827,7 +831,7 @@ function kaijuDoJumpSlam() {
   const cx = kaiju.x, cz = kaiju.z, radius = 34;
   for (const b of buildings) if (b.state === 0 && distRect(cx, cz, b) < radius) damageBuilding(b, 58, b.x, 3, b.z);
   for (const e of enemies) if (e.alive && e.kind !== 'heli' && Math.hypot(e.g.position.x - cx, e.g.position.z - cz) < radius + 3) hurtEnemy(e, 85);
-  if (Math.hypot(gx - cx, gz - cz) < radius) hurtGiant(20);
+  if (Math.hypot(gx - cx, gz - cz) < radius) hurtGiant(20 * 0.375);
   addRing(cx, cz, radius + 4, 0.8, 0x62d5ff);
   attackPeople(cx, cz, radius);
   scarePeople(cx, cz, 52);
@@ -842,7 +846,7 @@ function kaijuDoCharge() {
   const ex = kaiju.x + fx * 30, ez = kaiju.z + fz * 30;
   for (const b of buildings) if (b.state === 0 && distRect(ex, ez, b) < 13) damageBuilding(b, 72, b.x, Math.min(b.h * 0.55, 18), b.z);
   for (const e of enemies) if (e.alive && e.kind !== 'heli' && Math.hypot(e.g.position.x - ex, e.g.position.z - ez) < 18) hurtEnemy(e, 90);
-  if (Math.hypot(gx - ex, gz - ez) < 17) hurtGiant(18);
+  if (Math.hypot(gx - ex, gz - ez) < 17) hurtGiant(18 * 0.375);
   spawnDebris(ex, 8, ez, 7, 18, 1.2);
   attackPeople(ex, ez, 18);
   scarePeople(ex, ez, 48);
@@ -884,7 +888,7 @@ function fireKaijuBeam(dt, tx, ty, tz) {
   const pt = clamp(prx * dx + pry * dy + prz * dz, 0, L);
   const pcx = ex + dx * pt - gx, pcy = ey + dy * pt - 12, pcz = ez + dz * pt - gz;
   if (pcx * pcx + pcy * pcy + pcz * pcz < 24) {
-    hp -= 16 * dt;
+    hp -= 6 * dt;
     flashT = Math.max(flashT, 0.16);
   }
   // Hit pedestrians
@@ -958,7 +962,8 @@ function updateKaiju(dt) {
   kaiju.punchCd = Math.max(0, kaiju.punchCd - dt);
 
   const distToPlayer = Math.hypot(gx - kaiju.x, gz - kaiju.z);
-  const seesPlayer = distToPlayer < 115;
+  kaiju.aggroT = Math.max(0, kaiju.aggroT - dt);
+  const seesPlayer = distToPlayer < 70 || kaiju.aggroT > 0;
 
   let targetX = kaiju.wanderX, targetZ = kaiju.wanderZ, targetY = 8;
   let targetMode = 'city';
@@ -1244,12 +1249,12 @@ function hurtEnemy(e, dmg) {
   const p = e.g.position;
   if (e.kind === 'inf') {
     hitPerson(e, p.x, p.z);
-    hp = Math.min(100, hp + 1);
+    hp = Math.min(100, hp + 2);
     return;
   }
   explosionFx(p.x, p.y + 1.5, p.z, e.kind === 'heli' ? 7 : 5);
   scene.remove(e.g);
-  hp = Math.min(100, hp + (e.kind === 'heli' ? 6 : 4));
+  hp = Math.min(100, hp + 2);
   const near = clamp(1 - Math.hypot(p.x - gx, p.z - gz) / 120, 0, 1);
   shake = Math.min(1.6, shake + near * 0.5);
   boom(0.35 + near * 0.4, 90, 0.7);
@@ -1908,7 +1913,9 @@ function update(dt) {
       kaijuStatus.style.color = kaijuMode === 'player' ? 'var(--alarm)' : 'var(--steel)';
     } else {
       kaijuBar.style.transform = 'scaleX(0)';
-      kaijuStatus.textContent = 'Alistatud (' + Math.ceil(kaiju.respawnT) + 's)';
+      const remaining = Math.ceil(kaiju.respawnT);
+      const mins = Math.floor(remaining / 60), secs = remaining % 60;
+      kaijuStatus.textContent = 'Alistatud (' + mins + ':' + String(secs).padStart(2, '0') + ')';
       kaijuStatus.style.color = 'var(--steel)';
     }
 
